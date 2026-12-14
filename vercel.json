@@ -1,0 +1,13 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "installCommand": "npm --prefix frontend ci",
+  "buildCommand": "npm --prefix frontend run build:web",
+  "outputDirectory": "frontend/dist",
+  "functions": {
+    "api/demo.py": {
+      "includeFiles": "{src/**,services/**,data/raw/sample_carbon_forecast.csv,data/raw/sample_price_forecast.csv,data/raw/zip_to_region_sample.csv}",
+      "excludeFiles": "{frontend/**,tests/**,docs/**,assets/**,data/analytics/**,data/_admin_test/**}"
+    }
+  }
+}

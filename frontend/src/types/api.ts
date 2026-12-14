@@ -85,6 +85,7 @@ export interface CoverageResponse {
 }
 
 export interface ExportArtifact {
+  content_base64?: string;
   filename: string;
   display_name: string;
   artifact_type: string;

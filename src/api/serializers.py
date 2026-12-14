@@ -62,6 +62,7 @@ def _format_pricing_status_label(value: str) -> str:
     return {
         "live_market": "Live Market Active",
         "placeholder": "Fallback Pricing",
+        "sample_data": "Sample Pricing",
     }.get(str(value), str(value).replace("_", " ").title())
 
 
@@ -224,6 +225,10 @@ def build_schedule_summary(result: dict[str, Any]) -> dict[str, Any]:
     selected_df = schedule_df[schedule_df.get("run_flag", 0) == 1].copy()
     selected_timestamps = pd.to_datetime(selected_df.get("timestamp"), errors="coerce") if not selected_df.empty else pd.Series(dtype="datetime64[ns]")
     pricing_status = _first_value(result["forecast"], "pricing_status", "")
+    pricing_explanations = {
+        "live_market": "Selected intervals are using live market pricing.",
+        "sample_data": "Selected intervals use bundled sample electricity prices and carbon intensity.",
+    }
     return {
         "interval_minutes": infer_interval_minutes(schedule_df),
         "recommended_window": {
@@ -232,11 +237,7 @@ def build_schedule_summary(result: dict[str, Any]) -> dict[str, Any]:
             "selected_interval_count": int(selected_df.get("run_flag", pd.Series(dtype=int)).sum()) if not selected_df.empty else 0,
         },
         "status": "ready" if not selected_df.empty else "empty",
-        "explanation": (
-            "Selected intervals are using live market pricing."
-            if pricing_status == "live_market"
-            else "Selected intervals were generated with fallback pricing."
-        ),
+        "explanation": pricing_explanations.get(pricing_status, "Selected intervals were generated with fallback pricing."),
         "selected_intervals": _df_records(
             selected_df,
             [

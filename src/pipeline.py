@@ -24,13 +24,14 @@ from __future__ import annotations
 
 import logging
 import time
+from datetime import timedelta
 from pathlib import Path
 from typing import Any, Callable
 
 from src.data_fetcher import get_forecast_table
 from src.location.location_service import resolve_zip_to_watttime_region
 from src.mapper import load_zip_region_map, map_zip_to_region
-from src.scheduling_window import get_current_reference_time
+from src.scheduling_window import get_current_reference_time, normalize_local_timestamp
 
 
 pipeline_logger = logging.getLogger("uvicorn.error")
@@ -175,6 +176,19 @@ def run_util_pipeline(
         historical_days=historical_days,
         deadline=workload_input.deadline,
     )
+    deadline = workload_input.deadline
+    if forecast_mode == "demo":
+        if current_time_override is None:
+            first_interval = reference_now.ceil("h")
+            forecast_df["timestamp"] += first_interval - forecast_df["timestamp"].iloc[0]
+            # Each sample row represents a full hour beginning at its timestamp.
+            if deadline is not None:
+                deadline = normalize_local_timestamp(deadline) - timedelta(hours=1)
+        forecast_df["carbon_source"] = "sample_data"
+        forecast_df["price_signal_source"] = "sample_data"
+        forecast_df["pricing_status"] = "sample_data"
+        forecast_df["pricing_source"] = "Bundled sample data"
+        forecast_df["pricing_message"] = "The demo uses bundled sample electricity prices and carbon intensity."
     pipeline_logger.info(
         "Util pipeline: forecast fetch success region=%s rows=%s elapsed_ms=%.1f",
         region,
@@ -187,7 +201,7 @@ def run_util_pipeline(
     baseline_df = build_baseline_func(
         forecast_df=forecast_df,
         compute_hours_required=workload_input.compute_hours_required,
-        deadline=workload_input.deadline,
+        deadline=deadline,
         current_time_override=reference_now,
     )
     pipeline_logger.info(
@@ -202,7 +216,7 @@ def run_util_pipeline(
         forecast_df=forecast_df,
         compute_hours_required=workload_input.compute_hours_required,
         objective=workload_input.objective,
-        deadline=workload_input.deadline,
+        deadline=deadline,
         schedule_mode=schedule_mode,
         current_time_override=reference_now,
         carbon_weight=getattr(workload_input, "carbon_weight", 0.5),

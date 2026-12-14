@@ -1,11 +1,28 @@
 # Util - Compute Cost & Carbon Optimization Engine
 > Built as part of a broader research and product initiative exploring cost and carbon optimization in AI and data center infrastructure.
 ### Demo
-https://utilplatformv01.streamlit.app/
+[Open the browser demo](https://util-ten-delta.vercel.app/). It runs the Python optimizer with bundled sample prices and carbon intensity. Start with ZIP `93106`, four compute hours, and the default eight-hour deadline. Run an optimization to view Forecast Visuals, Savings Analysis, and the CSV exports.
 
 Website for download (in progress):
 
 https://utilcompute.com/
+
+### Run the browser demo locally
+
+From the repository root, install Python dependencies, build the dashboard, and start its local server.
+
+```sh
+python -m pip install -r requirements.txt
+npm --prefix frontend ci
+npm --prefix frontend run build:web
+python -m scripts.serve_web_demo
+```
+
+Open [http://127.0.0.1:8765/](http://127.0.0.1:8765/). The demo uses local sample data and runs offline once dependencies are installed.
+
+### Windows desktop startup
+
+The Windows v0.1.1 installer puts `util-backend.exe` next to `util-desktop.exe`. If the app is waiting for the backend, open that folder, launch `util-backend.exe`, and keep its console open while using Util. [The local health check](http://127.0.0.1:8000/health) reports `{"status":"ok","service":"util-api"}` once it starts. Click **Retry connection** in the app if needed. Live forecasts in the desktop app use the configured WattTime account.
 
 ## Overview
 Util is a decision-support tool that optimizes when and where computational workloads should run to minimize electricity cost, carbon emissions, or a weighted combination of both.

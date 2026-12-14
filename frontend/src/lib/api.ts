@@ -5,13 +5,14 @@ const rawApiBaseUrl = import.meta.env.VITE_API_BASE_URL as string | undefined;
 const normalizedConfiguredApiBase = (rawApiBaseUrl ?? "").replace(/\/+$/, "");
 const isAbsoluteApiBase = /^https?:\/\//i.test(normalizedConfiguredApiBase);
 const IS_DEV = import.meta.env.DEV;
+export const IS_WEB_DEMO = import.meta.env.MODE === "web";
 const BACKEND_BASE_URL = isAbsoluteApiBase ? normalizedConfiguredApiBase : DEFAULT_BACKEND_BASE_URL;
 const API_BASE_URL = IS_DEV
   ? normalizedConfiguredApiBase
   : BACKEND_BASE_URL;
 const API_PREFIX = IS_DEV ? "" : API_BASE_URL;
 
-if (!IS_DEV && !normalizedConfiguredApiBase) {
+if (!IS_DEV && !IS_WEB_DEMO && !normalizedConfiguredApiBase) {
   console.warn(
     `[util-api] No VITE_API_BASE_URL is configured for a non-dev build. Falling back to ${DEFAULT_BACKEND_BASE_URL}.`,
   );
@@ -39,6 +40,9 @@ function buildApiUrl(path: string): string {
     return path;
   }
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  if (IS_WEB_DEMO) {
+    return `/api/demo?action=${encodeURIComponent(normalizedPath.replace(/^\/api\/v1\//, ""))}`;
+  }
   return `${API_PREFIX}${normalizedPath}`;
 }
 
@@ -239,23 +243,34 @@ export async function exportScenario(payload: ExportRequest): Promise<ExportResp
   });
 }
 
-export function buildExportDownloadUrl(path: string): string {
+export function buildExportDownloadUrl(path: string, contentBase64?: string): string {
+  if (contentBase64) {
+    return `data:text/csv;base64,${contentBase64}`;
+  }
   return buildApiUrl(`/api/v1/export/download?path=${encodeURIComponent(path)}`);
 }
 
 export { API_BASE_URL, BACKEND_BASE_URL };
 export const RESOLVED_API_MODE = import.meta.env.DEV ? "vite-proxy" : isAbsoluteApiBase ? "configured-absolute" : "desktop-fallback";
 export const HEALTH_PATH = "/health";
-export const HEALTH_URL = buildBackendUrl(HEALTH_PATH);
+export const HEALTH_URL = IS_WEB_DEMO ? buildApiUrl("/api/v1/health") : buildBackendUrl(HEALTH_PATH);
 
 export async function fetchHealth(): Promise<HealthResponse> {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), 8_000);
   try {
-    return await requestJson<HealthResponse>(HEALTH_URL, {
+    const response = await fetch(HEALTH_URL, {
       headers: { Accept: "application/json" },
       signal: controller.signal,
     });
+    if (!response.ok) {
+      throw new Error("The Util backend is temporarily unavailable.");
+    }
+    const health: HealthResponse = await response.json();
+    if (health.status !== "ok" || health.service !== "util-api") {
+      throw new Error("The configured endpoint did not return Util’s health response.");
+    }
+    return health;
   } finally {
     window.clearTimeout(timer);
   }
@@ -300,9 +315,11 @@ export async function waitForBackendReady(retries = 30): Promise<HealthResponse>
     });
     try {
       const health = await fetchHealth();
-      void triggerWarmup().catch((error: unknown) => {
-        console.warn("[util-api] backend warmup request failed", { error });
-      });
+      if (!IS_WEB_DEMO) {
+        void triggerWarmup().catch((error: unknown) => {
+          console.warn("[util-api] backend warmup request failed", { error });
+        });
+      }
       return health;
     } catch (error) {
       lastError = error;

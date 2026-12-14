@@ -4,7 +4,7 @@ import { SectionCard } from "../../../components/SectionCard";
 import { StatusBadge } from "../../../components/StatusBadge";
 import { MultiSeriesLineChart } from "../../../components/MultiSeriesLineChart";
 import { optimizeScenario } from "../../../lib/api";
-import type { FormValues } from "../form";
+import { toOptimizePayload, type FormValues } from "../form";
 import { chartRowsFromCarbon, chartRowsFromPrice, formatDateTime, formatKg } from "../utils";
 import type { Objective, OptimizeRequest, OptimizeResponse } from "../../../types/api";
 
@@ -52,17 +52,7 @@ function formatObjectiveLabel(objective: Objective): string {
 }
 
 function buildOptimizePayload(values: FormValues, zip: string): OptimizeRequest {
-  return {
-    zip_code: zip,
-    compute_hours_required: values.compute_hours_required,
-    deadline: values.deadline,
-    objective: values.objective,
-    machine_watts: values.machine_watts,
-    forecast_mode: "live_carbon",
-    schedule_mode: values.schedule_mode,
-    carbon_estimation_mode: values.carbon_estimation_mode,
-    historical_days: values.historical_days,
-  };
+  return toOptimizePayload({ ...values, zip_code: zip });
 }
 
 function validateZips(zips: string[]): string | null {

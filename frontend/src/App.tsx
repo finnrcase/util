@@ -6,7 +6,7 @@ import { Bolt, ChartColumn, Cpu, Download, Globe, Info, LineChart, ScanSearch } 
 import { AppShell } from "./components/AppShell";
 import { SidebarNav, type SidebarItem } from "./components/SidebarNav";
 import { TopBar } from "./components/TopBar";
-import { API_BASE_URL, HEALTH_URL, RESOLVED_API_MODE, exportScenario, fetchCoverage, optimizeScenario, waitForBackendReady } from "./lib/api";
+import { API_BASE_URL, HEALTH_URL, IS_WEB_DEMO, RESOLVED_API_MODE, exportScenario, fetchCoverage, optimizeScenario, waitForBackendReady } from "./lib/api";
 import type { ExportRequest, OptimizeRequest } from "./types/api";
 import { formSchema, getDefaultDeadline, toExportPayload, toOptimizePayload, type FormInputValues, type FormValues } from "./features/dashboard/form";
 import { compactRuntimeLabel, completionStatus } from "./features/dashboard/utils";
@@ -30,7 +30,7 @@ const sidebarItems: SidebarItem[] = [
   { id: "opportunity_screening", label: "Opportunity Screening", icon: ScanSearch },
   { id: "exports", label: "Exports", icon: Download },
   { id: "about_util", label: "About Util", icon: Info },
-];
+].filter((item) => !IS_WEB_DEMO || !["multi_location", "about_util"].includes(item.id));
 
 const tabConfig: Record<DashboardTabId, { title: string; subtitle: string }> = {
   optimizer: {
@@ -68,12 +68,12 @@ const tabConfig: Record<DashboardTabId, { title: string; subtitle: string }> = {
 };
 
 const defaultFormValues: FormInputValues = {
-  zip_code: "90012",
+  zip_code: IS_WEB_DEMO ? "93106" : "90012",
   compute_hours_required: 4,
   deadline: getDefaultDeadline(),
   objective: "cost",
   machine_watts: 1000,
-  carbon_estimation_mode: "forecast_plus_historical_expectation",
+  carbon_estimation_mode: IS_WEB_DEMO ? "forecast_only" : "forecast_plus_historical_expectation",
   historical_days: 7,
   schedule_mode: "flexible",
   enable_cloud_upload: false,
@@ -151,7 +151,7 @@ export default function App() {
     queryKey: ["coverage"],
     queryFn: fetchCoverage,
     staleTime: 5 * 60 * 1000,
-    enabled: isBackendReady,
+    enabled: isBackendReady && !IS_WEB_DEMO,
   });
 
   const currentRun = optimizeMutation.data;
@@ -160,6 +160,7 @@ export default function App() {
 
   const statusItems = useMemo(() => {
     if (!currentRun) {
+      if (IS_WEB_DEMO) return [{ label: "Signals", value: "Sample electricity price and carbon" }];
       return [
         { label: "API", value: RESOLVED_API_MODE },
         { label: "Backend", value: API_BASE_URL || "proxied /api" },
@@ -278,7 +279,7 @@ export default function App() {
                 <div>
                   <span>{backendError ? backendError : "Connecting to backend…"}</span>
                   {!backendError ? (
-                    <span className="ml-2 text-xs text-slate-400">This can take 25–30 seconds on first load (demo server waking up).</span>
+                    <span className="ml-2 text-xs text-slate-400">{IS_WEB_DEMO ? "Starting the demo engine." : `Checking ${HEALTH_URL}.`}</span>
                   ) : null}
                 </div>
               </div>
