@@ -155,9 +155,16 @@ export function recommendationText(data?: OptimizeResponse): string {
 
   const start = formatDateTime(data.schedule.recommended_window.start);
   const end = formatDateTime(data.schedule.recommended_window.end);
-  const source = data.pricing.pricing_status_label || "available pricing";
   const region = data.location.resolved_region || "the resolved region";
-  return `Recommended to run primarily between ${start} and ${end} based on lower forecasted price and carbon intervals for ${region}, using ${source.toLowerCase()}.`;
+  const target = {
+    cost: "minimize electricity cost",
+    carbon: "minimize estimated carbon emissions",
+    balanced: "balance electricity cost and estimated carbon emissions",
+  }[data.input.objective];
+  const timing = data.input.schedule_mode === "block"
+    ? `run continuously from ${start} to ${end}`
+    : `use the marked intervals between ${start} and ${end}`;
+  return `To ${target} for ${region}, ${timing}.`;
 }
 
 export function completionStatus(data?: OptimizeResponse): string {
@@ -242,7 +249,7 @@ export function buildCarbonForecastStats(data: OptimizeResponse, rows: ChartPoin
 export function buildPriceInterpretation(rows: ChartPoint[], markerTimestamps: string[]): string {
   const markerSet = new Set(markerTimestamps);
   const recommendedValues = rows.filter((row) => markerSet.has(row.timestamp)).map((row) => row.value);
-  const allStats = computeRangeStats(rows);
+  const allStats = computeRangeStats(rows.filter((row) => row.eligible !== false));
   if (!allStats || !recommendedValues.length) {
     return "Green points indicate intervals selected by the optimizer.";
   }
