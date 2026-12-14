@@ -181,14 +181,16 @@ def run_util_pipeline(
         if current_time_override is None:
             first_interval = reference_now.ceil("h")
             forecast_df["timestamp"] += first_interval - forecast_df["timestamp"].iloc[0]
-            # Each sample row represents a full hour beginning at its timestamp.
-            if deadline is not None:
-                deadline = normalize_local_timestamp(deadline) - timedelta(hours=1)
         forecast_df["carbon_source"] = "sample_data"
         forecast_df["price_signal_source"] = "sample_data"
         forecast_df["pricing_status"] = "sample_data"
         forecast_df["pricing_source"] = "Bundled sample data"
         forecast_df["pricing_message"] = "The demo uses bundled sample electricity prices and carbon intensity."
+    if deadline is not None and len(forecast_df) >= 2:
+        # The solver selects interval starts. Reserve the whole final interval.
+        interval = forecast_df["timestamp"].sort_values().diff().median()
+        if interval > timedelta(0):
+            deadline = normalize_local_timestamp(deadline) - interval
     pipeline_logger.info(
         "Util pipeline: forecast fetch success region=%s rows=%s elapsed_ms=%.1f",
         region,

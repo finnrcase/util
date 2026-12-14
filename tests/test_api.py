@@ -39,6 +39,28 @@ def test_versioned_health_endpoint_returns_json() -> None:
     }
 
 
+def test_sample_optimization_reserves_the_whole_final_interval() -> None:
+    response = client.post(
+        "/api/v1/optimize",
+        json={
+            "zip_code": "93106",
+            "compute_hours_required": 4,
+            "deadline": "2026-03-12T21:00:00",
+            "current_time_override": "2026-03-12T17:00:00",
+            "objective": "carbon",
+            "machine_watts": 1000,
+            "forecast_mode": "demo",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["schedule"]["recommended_window"] == {
+        "start": "2026-03-12T17:00:00",
+        "end": "2026-03-12T21:00:00",
+        "selected_interval_count": 4,
+    }
+
+
 def test_warmup_endpoint_returns_json(monkeypatch) -> None:
     monkeypatch.setattr("src.location.zip_resolver.warm_zip_lookup", lambda country_code="US": None)
 
@@ -171,6 +193,8 @@ def test_optimize_endpoint_returns_frontend_safe_sections(monkeypatch) -> None:
     assert payload["metrics"]["optimized_cost"] == 0.09
     assert len(payload["schedule"]["selected_intervals"]) == 2
     assert payload["schedule"]["recommended_window"]["selected_interval_count"] == 2
+    assert payload["schedule"]["recommended_window"]["end"] == "2026-03-27T00:10:00"
+    assert payload["summary"]["recommended_end"] == "2026-03-27T00:10:00"
     assert payload["summary"]["cards"][0]["id"] == "optimized_cost"
     assert "price_timeseries" in payload["charts"]
     assert payload["charts"]["baseline_vs_optimized_comparison"]["rows"][0]["metric"] == "Cost"

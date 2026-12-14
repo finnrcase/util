@@ -178,12 +178,11 @@ def build_summary(result: dict[str, Any]) -> dict[str, Any]:
     optimized_df = result["optimized"].copy()
     selected_df = optimized_df[optimized_df.get("run_flag", 0) == 1].copy()
     timestamps = pd.to_datetime(selected_df.get("timestamp"), errors="coerce") if not selected_df.empty else pd.Series(dtype="datetime64[ns]")
+    interval = pd.Timedelta(minutes=infer_interval_minutes(optimized_df))
     schedule_mode = "unknown"
     if not selected_df.empty:
         diffs = pd.to_datetime(selected_df["timestamp"], errors="coerce").sort_values().diff().dropna()
-        interval_minutes = infer_interval_minutes(selected_df if len(selected_df) > 1 else optimized_df)
-        expected = pd.Timedelta(minutes=interval_minutes) if interval_minutes > 0 else None
-        is_contiguous = bool(expected is not None and (diffs == expected).all()) if not diffs.empty else True
+        is_contiguous = not diffs.empty and interval > pd.Timedelta(0) and (diffs == interval).all()
         schedule_mode = "block" if is_contiguous and len(selected_df) > 1 else "flexible"
     metrics = result["metrics"]
     region = str(result.get("region") or "")
@@ -202,7 +201,7 @@ def build_summary(result: dict[str, Any]) -> dict[str, Any]:
     ]
     return {
         "recommended_start": _clean_scalar(timestamps.min()) if not timestamps.empty else None,
-        "recommended_end": _clean_scalar(timestamps.max()) if not timestamps.empty else None,
+        "recommended_end": _clean_scalar(timestamps.max() + interval) if not timestamps.empty else None,
         "selected_interval_count": int(selected_df.get("run_flag", pd.Series(dtype=int)).sum()) if not selected_df.empty else 0,
         "eligible_interval_count": int(optimized_df.get("eligible_flag", pd.Series(dtype=int)).sum()) if "eligible_flag" in optimized_df.columns else 0,
         "objective": objective,
@@ -224,16 +223,17 @@ def build_schedule_summary(result: dict[str, Any]) -> dict[str, Any]:
     optimized_df = result["optimized"].copy()
     selected_df = schedule_df[schedule_df.get("run_flag", 0) == 1].copy()
     selected_timestamps = pd.to_datetime(selected_df.get("timestamp"), errors="coerce") if not selected_df.empty else pd.Series(dtype="datetime64[ns]")
+    interval_minutes = infer_interval_minutes(schedule_df)
     pricing_status = _first_value(result["forecast"], "pricing_status", "")
     pricing_explanations = {
         "live_market": "Selected intervals are using live market pricing.",
         "sample_data": "Selected intervals use bundled sample electricity prices and carbon intensity.",
     }
     return {
-        "interval_minutes": infer_interval_minutes(schedule_df),
+        "interval_minutes": interval_minutes,
         "recommended_window": {
             "start": _clean_scalar(selected_timestamps.min()) if not selected_timestamps.empty else None,
-            "end": _clean_scalar(selected_timestamps.max()) if not selected_timestamps.empty else None,
+            "end": _clean_scalar(selected_timestamps.max() + pd.Timedelta(minutes=interval_minutes)) if not selected_timestamps.empty else None,
             "selected_interval_count": int(selected_df.get("run_flag", pd.Series(dtype=int)).sum()) if not selected_df.empty else 0,
         },
         "status": "ready" if not selected_df.empty else "empty",

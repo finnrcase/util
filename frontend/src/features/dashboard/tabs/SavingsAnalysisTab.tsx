@@ -184,8 +184,8 @@ export function SavingsAnalysisTab({ data, isLoading, errorMessage }: SavingsAna
           {data.charts.baseline_vs_optimized_comparison.rows.map((row) => (
             <div key={row.metric} className="rounded-[1.4rem] border border-white/10 bg-white/[0.04] p-4">
               <p className="text-[11px] uppercase tracking-[0.16em] text-muted">{row.metric}</p>
-              <p className="mt-2 text-sm text-muted">Baseline {row.baseline} {row.unit}</p>
-              <p className="mt-1 text-sm text-emerald-100">Optimized {row.optimized} {row.unit}</p>
+              <p className="mt-2 text-sm text-muted">Baseline {row.metric === "Cost" ? formatCurrency(row.baseline) : formatKg(row.baseline)}</p>
+              <p className="mt-1 text-sm text-emerald-100">Optimized {row.metric === "Cost" ? formatCurrency(row.optimized) : formatKg(row.optimized)}</p>
             </div>
           ))}
         </div>

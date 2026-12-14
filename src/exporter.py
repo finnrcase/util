@@ -101,11 +101,10 @@ def _infer_interval_hours(df: pd.DataFrame) -> float:
     return interval_minutes / 60.0
 
 
-def _compute_totals(df: pd.DataFrame, machine_watts: int) -> dict[str, float]:
+def _compute_totals(df: pd.DataFrame, machine_watts: int, interval_hours: float) -> dict[str, float]:
     if df.empty:
         return {"energy_kwh": 0.0, "cost_usd": 0.0, "emissions_total": 0.0, "avg_emissions_gco2_per_kwh": 0.0}
 
-    interval_hours = _infer_interval_hours(df)
     machine_kw = machine_watts / 1000.0
     energy_per_row_kwh = machine_kw * interval_hours
 
@@ -187,6 +186,8 @@ def _build_candidate_windows(
     working_df = schedule_df.copy()
     working_df["timestamp"] = pd.to_datetime(working_df["timestamp"], errors="coerce")
     working_df = working_df.sort_values("timestamp").reset_index(drop=True)
+    interval_hours = _infer_interval_hours(working_df)
+    interval = pd.Timedelta(hours=interval_hours)
 
     deadline_ts = _coerce_timestamp(deadline)
     rows: list[dict[str, Any]] = []
@@ -196,9 +197,9 @@ def _build_candidate_windows(
         if len(window_df) < slots_required:
             continue
 
-        totals = _compute_totals(window_df, machine_watts)
+        totals = _compute_totals(window_df, machine_watts, interval_hours)
         start_ts = window_df["timestamp"].min()
-        end_ts = window_df["timestamp"].max()
+        end_ts = window_df["timestamp"].max() + interval
         meets_deadline = True if deadline_ts is None else _coerce_timestamp(end_ts) <= deadline_ts
         selected_window = set(window_df["timestamp"].tolist()) == selected_timestamps if selected_timestamps else False
 
@@ -206,7 +207,7 @@ def _build_candidate_windows(
             {
                 "window_start": start_ts,
                 "window_end": end_ts,
-                "window_duration_hours": round(_infer_interval_hours(window_df) * len(window_df), 3),
+                "window_duration_hours": round(interval_hours * len(window_df), 3),
                 "forecasted_grid_emissions_gco2_per_kwh": totals["avg_emissions_gco2_per_kwh"],
                 "forecasted_electricity_price_usd_per_kwh": float(
                     pd.to_numeric(window_df.get("price_per_kwh"), errors="coerce").fillna(0).mean()
@@ -261,10 +262,16 @@ def build_export_frames(
     selected_df = optimized_df[optimized_df.get("run_flag", 0) == 1].copy()
     eligible_df = schedule_df[schedule_df.get("eligible_flag", 0) == 1].copy()
 
-    selected_totals = _compute_totals(selected_df, int(workload.machine_watts))
-    baseline_totals = _compute_totals(baseline_df[baseline_df.get("baseline_run_flag", 0) == 1].copy(), int(workload.machine_watts))
+    interval_hours = _infer_interval_hours(schedule_df)
+    selected_totals = _compute_totals(selected_df, int(workload.machine_watts), interval_hours)
+    baseline_totals = _compute_totals(
+        baseline_df[baseline_df.get("baseline_run_flag", 0) == 1].copy(),
+        int(workload.machine_watts),
+        interval_hours,
+    )
     start_ts = selected_df["timestamp"].min() if not selected_df.empty else None
-    end_ts = selected_df["timestamp"].max() if not selected_df.empty else None
+    interval = pd.Timedelta(hours=interval_hours)
+    end_ts = selected_df["timestamp"].max() + interval if not selected_df.empty else None
     objective = _clean_text(workload.objective, "cost")
     default_cost_weight, default_carbon_weight = _score_weights(objective)
     price_weight = _safe_float(getattr(workload, "price_weight", None))
