@@ -1,10 +1,11 @@
 import { z } from "zod";
 import type { ExportRequest, OptimizeRequest } from "../../types/api";
+import { IS_WEB_DEMO } from "../../lib/api";
 
 export const formSchema = z.object({
   zip_code: z.string().length(5, "ZIP must be 5 digits"),
   compute_hours_required: z.coerce.number().int().positive("Compute hours must be positive"),
-  deadline: z.string().min(1, "Deadline is required"),
+  deadline: z.string().refine((value) => Number.isFinite(Date.parse(value)), "Enter a valid deadline"),
   objective: z.enum(["carbon", "cost", "balanced"]),
   machine_watts: z.coerce.number().int().positive("Machine watts must be positive"),
   carbon_estimation_mode: z.enum(["forecast_only", "forecast_plus_historical_expectation"]),
@@ -28,10 +29,10 @@ export function toOptimizePayload(values: FormValues): OptimizeRequest {
   return {
     zip_code: values.zip_code,
     compute_hours_required: values.compute_hours_required,
-    deadline: values.deadline,
+    deadline: new Date(values.deadline).toISOString(),
     objective: values.objective,
     machine_watts: values.machine_watts,
-    forecast_mode: "live_carbon",
+    forecast_mode: IS_WEB_DEMO ? "demo" : "live_carbon",
     schedule_mode: values.schedule_mode,
     carbon_estimation_mode: values.carbon_estimation_mode,
     historical_days: values.historical_days,
@@ -41,6 +42,6 @@ export function toOptimizePayload(values: FormValues): OptimizeRequest {
 export function toExportPayload(values: FormValues): ExportRequest {
   return {
     ...toOptimizePayload(values),
-    enable_cloud_upload: values.enable_cloud_upload,
+    enable_cloud_upload: !IS_WEB_DEMO && values.enable_cloud_upload,
   };
 }

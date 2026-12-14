@@ -86,7 +86,7 @@ function ArtifactCard({
   artifact?: ExportArtifact;
   isPrimary?: boolean;
 }) {
-  const downloadUrl = artifact ? buildExportDownloadUrl(artifact.reference_path) : null;
+  const downloadUrl = artifact ? buildExportDownloadUrl(artifact.reference_path, artifact.content_base64) : null;
 
   return (
     <div className="rounded-[1.5rem] border border-white/10 bg-white/[0.04] p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
@@ -217,7 +217,7 @@ export function ExportsTab({ canExport, currentPayload, latestRun, exportResult,
                 </div>
               </div>
 
-              {!canExport ? <div className="mt-4 rounded-2xl border border-white/10 bg-black/20 p-4 text-sm text-muted">Run the optimizer first so the export package reflects a live result instead of empty placeholders.</div> : null}
+              {!canExport ? <div className="mt-4 rounded-2xl border border-white/10 bg-black/20 p-4 text-sm text-muted">Run the optimizer to generate a CSV export package for your scenario.</div> : null}
               {exportError ? <div className="mt-4 rounded-2xl border border-danger/25 bg-danger/10 p-4 text-sm text-red-100">{exportError}</div> : null}
             </div>
 

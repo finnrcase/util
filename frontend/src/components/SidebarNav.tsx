@@ -1,6 +1,7 @@
 import { useState, type ComponentType } from "react";
 import type { LucideProps } from "lucide-react";
 import { CUSTOM_BRAND_LOGO_PATH } from "../lib/branding";
+import { IS_WEB_DEMO } from "../lib/api";
 
 export interface SidebarItem {
   id: string;
@@ -87,11 +88,11 @@ export function SidebarNav({ items, activeItemId, onNavigate }: SidebarNavProps)
         <p className="text-xs uppercase tracking-[0.18em] text-violet-200">Signals</p>
         <div className="mt-3 flex items-center justify-between">
           <span className="text-sm text-slate-100/90">Price</span>
-          <span className="rounded-full border border-violet-300/20 bg-violet-300/10 px-2.5 py-1 text-xs text-violet-100">Live-capable</span>
+          <span className="rounded-full border border-violet-300/20 bg-violet-300/10 px-2.5 py-1 text-xs text-violet-100">{IS_WEB_DEMO ? "Sample" : "Live-capable"}</span>
         </div>
         <div className="mt-2 flex items-center justify-between">
           <span className="text-sm text-slate-100/90">Carbon</span>
-          <span className="rounded-full border border-cyan-300/20 bg-cyan-300/10 px-2.5 py-1 text-xs text-cyan-100">Forecast</span>
+          <span className="rounded-full border border-cyan-300/20 bg-cyan-300/10 px-2.5 py-1 text-xs text-cyan-100">{IS_WEB_DEMO ? "Sample" : "Forecast"}</span>
         </div>
       </div>
     </div>

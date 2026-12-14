@@ -1,0 +1,15 @@
+[project]
+name = "util-web-demo"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "pandas>=2.2,<3",
+    "pydantic>=2,<3",
+    "scipy>=1.13,<2",
+    "requests>=2.32,<3",
+    "pgeocode>=0.5,<1",
+    "tzdata",
+]
+
+[tool.uv]
+package = false
