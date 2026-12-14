@@ -61,6 +61,70 @@ def test_sample_optimization_reserves_the_whole_final_interval() -> None:
     }
 
 
+def test_extended_carbon_optimization_uses_best_intervals_beyond_live_forecast(monkeypatch) -> None:
+    now = pd.Timestamp("2026-12-14T05:00:00Z")
+    live_times = pd.date_range(now + pd.Timedelta(minutes=5), periods=288, freq="5min")
+    history_times = pd.date_range(now - pd.Timedelta(days=7), now, freq="5min")
+    live = pd.DataFrame({"timestamp": live_times, "carbon_g_per_kwh": 1196.7})
+    live.loc[live_times.hour == 21, "carbon_g_per_kwh"] = 919.0
+    history = pd.DataFrame({"timestamp": history_times, "carbon_g_per_kwh": 1196.7})
+    history.loc[(history_times.hour >= 10) & (history_times.hour < 15), "carbon_g_per_kwh"] = 600.0
+
+    monkeypatch.setattr("src.pipeline.resolve_zip_to_watttime_region", lambda zip_code: {
+        "watttime_region": "LDWP", "latitude": 34.05, "longitude": -118.24, "location_lookup_status": "success",
+    })
+    monkeypatch.setattr("src.data_fetcher.get_watttime_forecast", lambda region: live.copy())
+    monkeypatch.setattr("src.data_fetcher.get_watttime_historical", lambda region, days: history.copy())
+
+    def sample_prices(*, target_timestamps, **kwargs):
+        return pd.DataFrame({
+            "timestamp": target_timestamps,
+            "price_per_kwh": [0.03 if index < 48 else 0.15 for index in range(len(target_timestamps))],
+            "price_signal_source": "live_forecast",
+        })
+
+    monkeypatch.setattr("src.data_fetcher.build_live_price_forecast_table", sample_prices)
+    request = {
+        "zip_code": "90012",
+        "compute_hours_required": 4,
+        "machine_watts": 1000,
+        "deadline": (now + pd.Timedelta(hours=36)).isoformat(),
+        "current_time_override": now.isoformat(),
+        "objective": "carbon",
+        "carbon_estimation_mode": "forecast_plus_historical_expectation",
+    }
+    response = client.post("/api/v1/optimize", json=request)
+
+    assert response.status_code == 200, response.text
+    run = response.json()
+    rows = run["charts"]["carbon_timeseries"]["rows"]
+    eligible_carbon = sorted(row["carbon_g_per_kwh"] for row in rows if row["eligible_flag"] == 1)
+    selected = run["schedule"]["selected_intervals"]
+    assert len(selected) == 48
+    assert sorted(row["carbon_g_per_kwh"] for row in selected) == eligible_carbon[:48]
+    assert min(row["timestamp"] for row in selected) > "2026-12-14T21:00:00"
+    assert run["forecast"]["carbon_signal_mix"] == ["historical_pattern_estimate", "live_forecast"]
+    assert not run["forecast"]["deadline_exceeds_coverage"]
+
+    cost_response = client.post("/api/v1/optimize", json={**request, "objective": "cost"})
+    assert cost_response.status_code == 200, cost_response.text
+    cost_run = cost_response.json()
+    assert cost_run["schedule"]["recommended_window"]["end"] < "2026-12-14T21:00:00"
+    assert cost_run["metrics"]["optimized_carbon_kg"] > run["metrics"]["optimized_carbon_kg"]
+
+    live_response = client.post("/api/v1/optimize", json={**request, "carbon_estimation_mode": "forecast_only"})
+    assert live_response.status_code == 200, live_response.text
+    assert live_response.json()["forecast"]["deadline_exceeds_coverage"]
+
+    expired_response = client.post("/api/v1/optimize", json={
+        **request,
+        "current_time_override": (now + pd.Timedelta(hours=25)).isoformat(),
+        "carbon_estimation_mode": "forecast_only",
+    })
+    assert expired_response.status_code == 503
+    assert "expired" in expired_response.json()["detail"]
+
+
 def test_warmup_endpoint_returns_json(monkeypatch) -> None:
     monkeypatch.setattr("src.location.zip_resolver.warm_zip_lookup", lambda country_code="US": None)
 

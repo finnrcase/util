@@ -10,6 +10,7 @@ import {
   chartRowsFromPrice,
   formatDateTime,
   formatKg,
+  formatObjective,
   recommendedTimestamps,
 } from "../utils";
 
@@ -30,6 +31,15 @@ export function ForecastTab({ data }: ForecastTabProps) {
 
   return (
     <div className="space-y-6">
+      <div className="rounded-[1.25rem] border border-white/10 bg-white/[0.04] px-4 py-3 text-sm text-text">
+        {formatObjective(data.input.objective)} objective · {data.input.schedule_mode === "block" ? "Continuous block" : "Flexible intervals"} · Deadline {formatDateTime(data.input.deadline)}
+        {data.forecast.deadline_exceeds_coverage ? (
+          <p className="mt-2 text-amber-200">Forecast coverage ends {formatDateTime(data.forecast.coverage_end)}. The optimizer evaluated intervals within that coverage.</p>
+        ) : null}
+        {data.forecast.carbon_signal_mix.includes("historical_pattern_estimate") ? (
+          <p className="mt-2 text-muted">Carbon values after the live forecast use WattTime historical patterns.</p>
+        ) : null}
+      </div>
       <ForecastChartCard
         eyebrow="Electricity Price"
         title="Forecasted electricity price across the optimization horizon"
@@ -51,7 +61,7 @@ export function ForecastTab({ data }: ForecastTabProps) {
         unitLabel="gCO2/kWh"
         markerTimestamps={markers}
         stats={buildCarbonForecastStats(data, carbonRows, markers)}
-        interpretation={buildCarbonInterpretation(carbonRows, markers)}
+        interpretation={buildCarbonInterpretation(data)}
       />
 
       <SectionCard title="Forecast Context" subtitle="" eyebrow="Context">

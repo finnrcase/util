@@ -29,6 +29,8 @@ HISTORICAL_URL = "https://api.watttime.org/v3/historical"
 REGION_FROM_LOC_URL = "https://api.watttime.org/v3/region-from-loc"
 WATTTIME_LOGIN_TIMEOUT_SECONDS = 5
 WATTTIME_REQUEST_TIMEOUT_SECONDS = 6
+FORECAST_CACHE_SECONDS = 5 * 60
+HISTORICAL_CACHE_SECONDS = 60 * 60
 watttime_logger = logging.getLogger("uvicorn.error")
 
 
@@ -245,6 +247,7 @@ def get_ba_from_loc(
 def _get_watttime_forecast_cached(
     region: str,
     signal_type: str,
+    _time_bucket: int,
 ) -> tuple[tuple[pd.Timestamp, float], ...]:
     forecast_json = get_forecast(region=region, signal_type=signal_type)
     forecast_df = forecast_to_dataframe(forecast_json)
@@ -258,7 +261,8 @@ def get_watttime_forecast(
     region: str = "CAISO_NORTH",
     signal_type: str = "co2_moer",
 ) -> pd.DataFrame:
-    cached_rows = _get_watttime_forecast_cached(region, signal_type)
+    time_bucket = int(time.monotonic() // FORECAST_CACHE_SECONDS)
+    cached_rows = _get_watttime_forecast_cached(region, signal_type, time_bucket)
     return pd.DataFrame(cached_rows, columns=["timestamp", "carbon_g_per_kwh"])
 
 
@@ -269,6 +273,7 @@ def _get_watttime_historical_cached(
     start: str | None,
     end: str | None,
     days: int,
+    _time_bucket: int,
 ) -> tuple[tuple[pd.Timestamp, float], ...]:
     historical_json = get_historical(
         region=region,
@@ -291,5 +296,6 @@ def get_watttime_historical(
     end: str | None = None,
     days: int = 7,
 ) -> pd.DataFrame:
-    cached_rows = _get_watttime_historical_cached(region, signal_type, start, end, days)
+    time_bucket = int(time.monotonic() // HISTORICAL_CACHE_SECONDS)
+    cached_rows = _get_watttime_historical_cached(region, signal_type, start, end, days, time_bucket)
     return pd.DataFrame(cached_rows, columns=["timestamp", "carbon_g_per_kwh"])

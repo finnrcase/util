@@ -3,6 +3,8 @@ import type { OptimizeResponse, TimeseriesRow } from "../../types/api";
 export interface ChartPoint {
   timestamp: string;
   value: number;
+  eligible?: boolean;
+  source?: string;
 }
 
 export interface ScheduleDisplayRow {
@@ -101,6 +103,8 @@ export function chartRowsFromPrice(data?: OptimizeResponse): ChartPoint[] {
   return (data?.charts.price_timeseries.rows ?? []).map((row) => ({
     timestamp: row.timestamp,
     value: row.price_per_kwh,
+    eligible: row.eligible_flag === undefined ? undefined : row.eligible_flag === 1,
+    source: row.price_signal_source,
   }));
 }
 
@@ -108,6 +112,8 @@ export function chartRowsFromCarbon(data?: OptimizeResponse): ChartPoint[] {
   return (data?.charts.carbon_timeseries.rows ?? []).map((row) => ({
     timestamp: row.timestamp,
     value: row.carbon_g_per_kwh,
+    eligible: row.eligible_flag === undefined ? undefined : row.eligible_flag === 1,
+    source: row.carbon_source,
   }));
 }
 
@@ -199,13 +205,13 @@ export function countRecommendedIntervals(rows: ChartPoint[], markerTimestamps: 
 }
 
 export function buildPriceForecastStats(data: OptimizeResponse, rows: ChartPoint[], markerTimestamps: string[]): ForecastStatItem[] {
-  const stats = computeRangeStats(rows);
+  const stats = computeRangeStats(rows.filter((row) => row.eligible !== false));
   const recommendedCount = countRecommendedIntervals(rows, markerTimestamps);
 
   return [
-    { label: "Min", value: formatCurrencyPerKwh(stats?.min) },
-    { label: "Avg", value: formatCurrencyPerKwh(stats?.avg) },
-    { label: "Max", value: formatCurrencyPerKwh(stats?.max) },
+    { label: "Eligible Min", value: formatCurrencyPerKwh(stats?.min) },
+    { label: "Eligible Avg", value: formatCurrencyPerKwh(stats?.avg) },
+    { label: "Eligible Max", value: formatCurrencyPerKwh(stats?.max) },
     { label: "Recommended Intervals", value: String(recommendedCount) },
     { label: "Forecast Start", value: formatDateTime(data.forecast.window_start) },
     { label: "Forecast End", value: formatDateTime(data.forecast.window_end) },
@@ -213,14 +219,14 @@ export function buildPriceForecastStats(data: OptimizeResponse, rows: ChartPoint
 }
 
 export function buildCarbonForecastStats(data: OptimizeResponse, rows: ChartPoint[], markerTimestamps: string[]): ForecastStatItem[] {
-  const stats = computeRangeStats(rows);
+  const stats = computeRangeStats(rows.filter((row) => row.eligible !== false));
   const recommendedCount = countRecommendedIntervals(rows, markerTimestamps);
   const optimizedCarbonKg = typeof data.metrics.optimized_carbon_kg === "number" ? data.metrics.optimized_carbon_kg : null;
 
   const items: ForecastStatItem[] = [
-    { label: "Min", value: formatCarbonPerKwh(stats?.min) },
-    { label: "Avg", value: formatCarbonPerKwh(stats?.avg) },
-    { label: "Max", value: formatCarbonPerKwh(stats?.max) },
+    { label: "Eligible Min", value: formatCarbonPerKwh(stats?.min) },
+    { label: "Eligible Avg", value: formatCarbonPerKwh(stats?.avg) },
+    { label: "Eligible Max", value: formatCarbonPerKwh(stats?.max) },
     { label: "Recommended Intervals", value: String(recommendedCount) },
   ];
 
@@ -247,16 +253,13 @@ export function buildPriceInterpretation(rows: ChartPoint[], markerTimestamps: s
     : "Recommended intervals remain visible on the forecast, even when price is not the only objective driver.";
 }
 
-export function buildCarbonInterpretation(rows: ChartPoint[], markerTimestamps: string[]): string {
-  const markerSet = new Set(markerTimestamps);
-  const recommendedValues = rows.filter((row) => markerSet.has(row.timestamp)).map((row) => row.value);
-  const allStats = computeRangeStats(rows);
-  if (!allStats || !recommendedValues.length) {
-    return "Green points indicate intervals selected by the optimizer.";
+export function buildCarbonInterpretation(data: OptimizeResponse): string {
+  const strategy = data.input.schedule_mode === "block" ? "a single continuous block" : "individual eligible intervals";
+  if (data.input.objective === "carbon") {
+    return `Util minimizes total estimated emissions across ${strategy}.`;
   }
-
-  const recommendedAvg = recommendedValues.reduce((sum, value) => sum + value, 0) / recommendedValues.length;
-  return recommendedAvg <= allStats.avg
-    ? "Util selected lower-carbon intervals within the available forecast horizon."
-    : "Selected intervals balance carbon conditions with the broader optimization objective and deadline.";
+  if (data.input.objective === "cost") {
+    return `This run minimizes electricity cost across ${strategy}. The carbon chart shows the emissions of that schedule.`;
+  }
+  return `This run balances electricity cost and carbon emissions across ${strategy}.`;
 }

@@ -5,6 +5,8 @@ from typing import Any
 
 import pandas as pd
 
+from src.scheduling_window import normalize_local_timestamp
+
 
 def _clean_scalar(value: Any) -> Any:
     if value is None:
@@ -164,11 +166,16 @@ def build_pricing_summary(result: dict[str, Any]) -> dict[str, Any]:
 def build_forecast_summary(result: dict[str, Any]) -> dict[str, Any]:
     forecast_df = result["forecast"].copy()
     timestamps = pd.to_datetime(forecast_df["timestamp"], errors="coerce")
+    interval_minutes = infer_interval_minutes(forecast_df)
+    coverage_end = timestamps.max() + pd.Timedelta(minutes=interval_minutes)
+    deadline = result["workload_input"].deadline
     return {
         "row_count": len(forecast_df),
-        "interval_minutes": infer_interval_minutes(forecast_df),
+        "interval_minutes": interval_minutes,
         "window_start": _clean_scalar(timestamps.min()),
         "window_end": _clean_scalar(timestamps.max()),
+        "coverage_end": _clean_scalar(coverage_end),
+        "deadline_exceeds_coverage": bool(deadline is not None and normalize_local_timestamp(deadline) > coverage_end),
         "carbon_signal_mix": sorted([str(value) for value in forecast_df.get("carbon_source", pd.Series(dtype=object)).dropna().unique().tolist()]),
         "price_signal_mix": sorted([str(value) for value in forecast_df.get("price_signal_source", pd.Series(dtype=object)).dropna().unique().tolist()]),
     }
@@ -273,20 +280,22 @@ def build_schedule_summary(result: dict[str, Any]) -> dict[str, Any]:
 def build_chart_payloads(result: dict[str, Any]) -> dict[str, Any]:
     optimized_df = result["optimized"].copy()
     forecast_df = result["forecast"].copy()
+    price_columns = ["timestamp", "price_per_kwh", "eligible_flag", "price_signal_source"]
+    carbon_columns = ["timestamp", "carbon_g_per_kwh", "eligible_flag", "carbon_source"]
     return {
         "price_timeseries": {
             "title": "Electricity Price",
             "subtitle": "Price signal aligned to the optimizer interval grid.",
             "x_label": "Timestamp",
             "y_label": "Price ($/kWh)",
-            "rows": _df_records(optimized_df, ["timestamp", "price_per_kwh"]),
+            "rows": _df_records(optimized_df, [column for column in price_columns if column in optimized_df]),
         },
         "carbon_timeseries": {
             "title": "Carbon Intensity",
             "subtitle": "Carbon signal aligned to the optimizer interval grid.",
             "x_label": "Timestamp",
             "y_label": "Carbon (gCO2/kWh)",
-            "rows": _df_records(optimized_df, ["timestamp", "carbon_g_per_kwh"]),
+            "rows": _df_records(optimized_df, [column for column in carbon_columns if column in optimized_df]),
         },
         "run_schedule_timeseries": {
             "title": "Recommended Run Schedule",

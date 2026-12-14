@@ -31,7 +31,7 @@ from typing import Any, Callable
 from src.data_fetcher import get_forecast_table
 from src.location.location_service import resolve_zip_to_watttime_region
 from src.mapper import load_zip_region_map, map_zip_to_region
-from src.scheduling_window import get_current_reference_time, normalize_local_timestamp
+from src.scheduling_window import ForecastCoverageError, get_current_reference_time, normalize_local_timestamp
 
 
 pipeline_logger = logging.getLogger("uvicorn.error")
@@ -186,6 +186,10 @@ def run_util_pipeline(
         forecast_df["pricing_status"] = "sample_data"
         forecast_df["pricing_source"] = "Bundled sample data"
         forecast_df["pricing_message"] = "The demo uses bundled sample electricity prices and carbon intensity."
+    else:
+        live_rows = (forecast_df["carbon_source"] == "live_forecast") & (forecast_df["timestamp"] >= reference_now)
+        if not live_rows.any():
+            raise ForecastCoverageError("The live carbon forecast has expired. Retry to fetch a current forecast.")
     if deadline is not None and len(forecast_df) >= 2:
         # The solver selects interval starts. Reserve the whole final interval.
         interval = forecast_df["timestamp"].sort_values().diff().median()

@@ -7,11 +7,13 @@ import logging
 import time
 
 import pandas as pd
+from requests import RequestException
 
 from services.watttime_service import get_watttime_forecast, get_watttime_historical
 from src.forecasting.carbon_blender import extend_forecast_with_history
 from src.forecasting.pattern_extension import extend_series_with_history
 from src.pricing import PricingUnavailableError, align_price_series, get_price_series
+from src.scheduling_window import ForecastCoverageError
 
 
 data_fetcher_logger = logging.getLogger("uvicorn.error")
@@ -42,16 +44,12 @@ def _deadline_exceeds_live_horizon(deadline: str | None, live_df: pd.DataFrame) 
     if deadline_ts is None or live_df.empty:
         return False
 
-    live_max = pd.to_datetime(live_df["timestamp"], errors="coerce").dropna().max()
-    if pd.isna(live_max):
+    timestamps = pd.to_datetime(live_df["timestamp"], errors="coerce").dropna().sort_values()
+    if timestamps.empty:
         return False
 
-    if getattr(live_max, "tzinfo", None) is None:
-        live_max = live_max.tz_localize("America/Los_Angeles")
-    else:
-        live_max = live_max.tz_convert("America/Los_Angeles")
-
-    return deadline_ts > live_max
+    interval = timestamps.diff().median() if len(timestamps) > 1 else pd.Timedelta(0)
+    return deadline_ts > _coerce_local_timestamp(timestamps.iloc[-1]) + interval
 
 
 def load_carbon_forecast(filepath: str | Path) -> pd.DataFrame:
@@ -364,11 +362,16 @@ def build_live_carbon_forecast_table(
             )
 
         if needs_historical_carbon:
-            historical_df, historical_region_used = _fetch_live_historical_for_region(
-                requested_region,
-                historical_days,
-            )
-            historical_df = _normalize_timestamp_column(historical_df, "timestamp")
+            try:
+                historical_df, historical_region_used = _fetch_live_historical_for_region(
+                    requested_region, historical_days
+                )
+                historical_df = _normalize_timestamp_column(historical_df, "timestamp")
+            except (RequestException, ValueError) as exc:
+                raise ForecastCoverageError(
+                    f"Util could not retrieve WattTime history for {requested_region} to extend the carbon forecast. "
+                    "Retry, or choose a deadline within the live forecast."
+                ) from exc
             carbon_extension_started_at = time.perf_counter()
             data_fetcher_logger.info(
                 "Util forecast: carbon extension stage start region=%s live_rows=%s historical_rows=%s deadline=%s",

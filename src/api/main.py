@@ -86,6 +86,8 @@ async def log_optimize_requests(request: Request, call_next):
 
 @app.post("/api/v1/optimize", response_model=OptimizeResponse, response_model_exclude_none=True)
 def optimize(request: OptimizeRequest) -> OptimizeResponse:
+    from src.scheduling_window import ForecastCoverageError, InfeasibleScheduleError
+
     started_at = time.perf_counter()
     api_logger.info(
         "Util API optimize route parsed request: zip=%s objective=%s machine_watts=%s include_diagnostics=%s",
@@ -106,6 +108,10 @@ def optimize(request: OptimizeRequest) -> OptimizeResponse:
             (time.perf_counter() - started_at) * 1000.0,
         )
         return response
+    except ForecastCoverageError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except InfeasibleScheduleError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     except TimeoutError as exc:
         api_logger.error(
             "Util API optimize route timeout zip=%s objective=%s elapsed_ms=%.1f msg=%s",
@@ -210,8 +216,14 @@ def coverage() -> CoverageResponse:
 @app.post("/api/v1/export", response_model=ExportResponse)
 def export(request: ExportRequest) -> ExportResponse:
     from src.api.service import build_export_response
+    from src.scheduling_window import ForecastCoverageError, InfeasibleScheduleError
 
-    return build_export_response(request)
+    try:
+        return build_export_response(request)
+    except ForecastCoverageError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except InfeasibleScheduleError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.get("/api/v1/export/download")

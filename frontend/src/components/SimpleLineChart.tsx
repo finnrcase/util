@@ -39,6 +39,13 @@ function formatValue(value: number, unitLabel: string): string {
   return `${value.toFixed(3)} ${unitLabel}`;
 }
 
+const signalSourceLabels: Record<string, string> = {
+  live_forecast: "Live forecast",
+  historical_pattern_estimate: "Historical-pattern estimate",
+  sample_data: "Bundled sample data",
+  placeholder: "Fallback price",
+};
+
 function buildTimeTicks(rows: ChartPoint[], targetMarkers = 6): string[] {
   if (!rows.length) {
     return [];
@@ -81,6 +88,7 @@ export function SimpleLineChart({
   markerLabel = "Recommended run",
 }: SimpleLineChartProps) {
   const [activeTimestamp, setActiveTimestamp] = useState<string | null>(null);
+  const markerSet = useMemo(() => new Set(markerTimestamps), [markerTimestamps]);
 
   if (!rows.length) {
     return <div className="rounded-[1.6rem] border border-dashed border-border/80 bg-ink/30 p-8 text-sm text-muted">No chart data available yet.</div>;
@@ -97,7 +105,6 @@ export function SimpleLineChart({
   const max = Math.max(...values);
   const valueRange = max - min || 1;
   const xStep = rows.length > 1 ? (width - paddingLeft - paddingRight) / (rows.length - 1) : 0;
-  const markerSet = useMemo(() => new Set(markerTimestamps), [markerTimestamps]);
 
   const coords = rows.map((row, index) => {
     const x = paddingLeft + index * xStep;
@@ -112,6 +119,13 @@ export function SimpleLineChart({
   const gradientId = `fill-${stroke.replace(/[^a-zA-Z0-9]/g, "")}`;
   const highlightedPoints = coords.filter((row) => row.highlighted);
   const activePoint = activeTimestamp ? coords.find((row) => row.timestamp === activeTimestamp) ?? null : null;
+  const eligiblePoints = coords.filter((row) => row.eligible === true);
+  const firstEligible = eligiblePoints[0];
+  const lastEligible = eligiblePoints[eligiblePoints.length - 1];
+  const outsideWindow = firstEligible && lastEligible ? [
+    { x: paddingLeft, width: Math.max(0, firstEligible.x - paddingLeft - xStep / 2) },
+    { x: lastEligible.x + xStep / 2, width: Math.max(0, width - paddingRight - lastEligible.x - xStep / 2) },
+  ].filter((range) => range.width > 0) : [];
   const yTicks = [max, min + valueRange * 0.5, min];
 
   return (
@@ -121,7 +135,8 @@ export function SimpleLineChart({
           <div className="pointer-events-none absolute left-5 top-5 z-10 rounded-2xl border border-white/10 bg-[#0a1020]/94 px-4 py-3 shadow-[0_18px_40px_rgba(2,6,23,0.48)] backdrop-blur-xl">
             <p className="text-[11px] uppercase tracking-[0.16em] text-muted">{formatTickLabel(activePoint.timestamp)}</p>
             <p className="mt-2 text-sm font-medium text-text">{formatValue(activePoint.value, unitLabel)}</p>
-            <p className="mt-1 text-xs text-emerald-200">{activePoint.highlighted ? markerLabel : "Forecast interval"}</p>
+            <p className="mt-1 text-xs text-emerald-200">{activePoint.highlighted ? markerLabel : activePoint.eligible === false ? "Outside the scheduling window" : "Forecast interval"}</p>
+            {activePoint.source ? <p className="mt-1 text-xs text-muted">{signalSourceLabels[activePoint.source] ?? activePoint.source}</p> : null}
           </div>
         ) : null}
 
@@ -161,6 +176,9 @@ export function SimpleLineChart({
 
           <polygon points={areaPoints} fill={`url(#${gradientId})`} />
           <polyline fill="none" stroke={stroke} strokeWidth="3.5" points={points} strokeLinejoin="round" strokeLinecap="round" />
+          {outsideWindow.map((range) => (
+            <rect key={range.x} x={range.x} y={paddingTop} width={range.width} height={height - paddingBottom - paddingTop} fill="rgba(8, 10, 20, 0.55)" />
+          ))}
 
           {coords.map((point) => (
             <circle
@@ -175,7 +193,7 @@ export function SimpleLineChart({
           ))}
 
           {highlightedPoints.map((point) => (
-            <g key={`marker-${point.timestamp}`}>
+            <g key={`marker-${point.timestamp}`} pointerEvents="none">
               <circle cx={point.x} cy={point.y} r="9" fill={markerColor} opacity="0.18" />
               <circle cx={point.x} cy={point.y} r="5.2" fill={markerColor} stroke="rgba(255,255,255,0.85)" strokeWidth="1.2" />
             </g>
@@ -191,6 +209,7 @@ export function SimpleLineChart({
         <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5">
           <span>{unitLabel}</span>
         </div>
+        {outsideWindow.length ? <span>Shaded intervals are outside the scheduling window.</span> : null}
         <div className="text-right">
           <span>{formatTickLabel(rows[0].timestamp)}</span>
           <span className="mx-2 text-white/20">to</span>

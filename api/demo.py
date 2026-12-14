@@ -45,8 +45,8 @@ class handler(BaseHTTPRequestHandler):
                 raise ValueError("Expected a JSON object.")
             inputs.update(forecast_mode="demo", carbon_estimation_mode="forecast_only", current_time_override=None)
             request = OptimizeRequest.model_validate(inputs)
-            if request.compute_hours_required > 23 or request.machine_watts > 500_000:
-                raise ValueError("The sample supports up to 23 compute hours and 500,000 watts.")
+            if request.compute_hours_required > 48 or request.machine_watts > 500_000:
+                raise ValueError("The sample supports up to 48 compute hours and 500,000 watts.")
 
             if action == "optimize":
                 result = execute_optimization(request)

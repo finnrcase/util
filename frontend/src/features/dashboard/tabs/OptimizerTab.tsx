@@ -91,7 +91,7 @@ export function OptimizerTab({ register, errors, onSubmit, isSubmitting, isBacke
             <div className="grid gap-4 md:grid-cols-2">
               <label className="space-y-2">
                 <span className="text-sm font-medium text-slate-100">Compute Hours Required</span>
-                <input type="number" min={1} max={IS_WEB_DEMO ? 23 : 72} className={fieldClass(Boolean(errors.compute_hours_required))} {...register("compute_hours_required")} />
+                <input type="number" min={1} max={IS_WEB_DEMO ? 48 : 72} className={fieldClass(Boolean(errors.compute_hours_required))} {...register("compute_hours_required")} />
                 {errors.compute_hours_required ? <span className="text-sm text-danger">{errors.compute_hours_required.message}</span> : null}
               </label>
 
@@ -131,7 +131,7 @@ export function OptimizerTab({ register, errors, onSubmit, isSubmitting, isBacke
               </label>
             </div>
             <div className="mt-4 rounded-[1.2rem] border border-violet-300/14 bg-[linear-gradient(180deg,rgba(167,139,250,0.08),rgba(167,139,250,0.02))] px-4 py-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
-              <p className="text-xs text-slate-100/90">{IS_WEB_DEMO ? "Demo ZIP codes: 93106, 90001, 94105, 73301, 10001, 60601. Each uses the same sample energy profile. Schedule times are shown in Pacific time." : "ZIP-driven region and pricing lookup is active."}</p>
+              <p className="text-xs text-slate-100/90">{IS_WEB_DEMO ? "The demo uses a shared 48-hour sample profile. Supported ZIP codes are 93106, 90001, 94105, 73301, 10001, and 60601. Schedule times are shown in Pacific time." : "ZIP-driven region and pricing lookup is active."}</p>
             </div>
           </section>
 
@@ -142,7 +142,7 @@ export function OptimizerTab({ register, errors, onSubmit, isSubmitting, isBacke
                 <legend className="px-1 text-sm font-medium text-slate-100">Carbon Estimate Type</legend>
                 <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-white/10 bg-black/20 p-3 transition hover:border-violet-300/20 hover:bg-white/[0.04]">
                   <input type="radio" value="forecast_only" className="mt-1 h-4 w-4 accent-violet-300" {...register("carbon_estimation_mode")} />
-                  <span className="min-w-0 text-sm text-text">Short-Term (Live Data - 24 hour access)</span>
+                  <span className="min-w-0 text-sm text-text">Live Forecast</span>
                 </label>
                 <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-white/10 bg-black/20 p-3 transition hover:border-violet-300/20 hover:bg-white/[0.04]">
                   <input type="radio" value="forecast_plus_historical_expectation" className="mt-1 h-4 w-4 accent-violet-300" {...register("carbon_estimation_mode")} />

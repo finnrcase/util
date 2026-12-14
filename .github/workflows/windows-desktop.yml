@@ -41,7 +41,7 @@ jobs:
         run: |
           npm ci
           npm run tauri:build -- --bundles nsis -- --locked
-      - name: Verify the installed app starts its backend
+      - name: Verify the installed app starts and optimizes a 36-hour scenario
         run: |
           $output = 'frontend/src-tauri/target/release/bundle/nsis'
           $installer = Get-ChildItem "$output/*.exe" | Select-Object -First 1
@@ -62,6 +62,21 @@ jobs:
               $logs = Join-Path $env:LOCALAPPDATA 'com.util.desktop/logs'
               Get-ChildItem $logs -Filter '*.log' -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName -Tail 30 }
               throw 'The installed Util desktop app did not bring up its backend.'
+            }
+            $scenario = @{
+              zip_code = '93106'
+              compute_hours_required = 4
+              machine_watts = 1000
+              deadline = [DateTime]::UtcNow.AddHours(36).ToString('o')
+              objective = 'carbon'
+              forecast_mode = 'demo'
+              schedule_mode = 'block'
+            } | ConvertTo-Json
+            $run = Invoke-RestMethod 'http://127.0.0.1:8000/api/v1/optimize' -Method Post -ContentType 'application/json' -Body $scenario -TimeoutSec 45
+            $start = [datetime]::Parse($run.schedule.recommended_window.start)
+            $secondDay = ([datetime]::Parse($run.forecast.window_start)).AddHours(24)
+            if ($run.forecast.row_count -ne 48 -or $start -lt $secondDay -or $run.schedule.recommended_window.selected_interval_count -ne 4) {
+              throw 'Expected a four-hour minimum-carbon block in the second day of the demo profile.'
             }
           } finally {
             if (!$desktop.HasExited) { Stop-Process -Id $desktop.Id }

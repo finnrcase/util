@@ -330,11 +330,11 @@ def test_live_carbon_forecast_table_preserves_price_output_in_historical_mode(mo
     )
 
     monkeypatch.setattr(
-        "src.data_fetcher._fetch_live_forecast_with_fallback",
+        "src.data_fetcher._fetch_live_forecast_for_region",
         lambda region: (live_carbon_df.copy(), "CAISO_NORTH", "direct_region"),
     )
     monkeypatch.setattr(
-        "src.data_fetcher._fetch_live_historical_with_fallback",
+        "src.data_fetcher._fetch_live_historical_for_region",
         lambda region, days: (live_carbon_df.copy(), "CAISO_NORTH"),
     )
     monkeypatch.setattr(

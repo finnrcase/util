@@ -6,6 +6,29 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from services.watttime_service import _fetch_json, get_token
+from services import watttime_service
+
+
+def test_live_forecast_cache_refreshes_after_five_minutes(monkeypatch) -> None:
+    watttime_service._get_watttime_forecast_cached.cache_clear()
+    clock = [0]
+    fetched = []
+
+    def forecast(**kwargs):
+        fetched.append(clock[0])
+        return {"data": [{"point_time": "2026-12-14T12:00:00Z", "value": len(fetched)}]}
+
+    monkeypatch.setattr(watttime_service.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(watttime_service, "get_forecast", forecast)
+    try:
+        assert watttime_service.get_watttime_forecast().iloc[0]["carbon_g_per_kwh"] == 1
+        clock[0] = 299
+        assert watttime_service.get_watttime_forecast().iloc[0]["carbon_g_per_kwh"] == 1
+        clock[0] = 300
+        assert watttime_service.get_watttime_forecast().iloc[0]["carbon_g_per_kwh"] == 2
+        assert fetched == [0, 300]
+    finally:
+        watttime_service._get_watttime_forecast_cached.cache_clear()
 
 
 def test_fetch_json_refreshes_cached_token_on_401(monkeypatch) -> None:

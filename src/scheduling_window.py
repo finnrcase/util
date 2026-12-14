@@ -16,6 +16,10 @@ class InfeasibleScheduleError(ValueError):
     """Raised when the requested workload cannot fit inside the feasible window."""
 
 
+class ForecastCoverageError(ValueError):
+    """Raised when the available forecast cannot support the requested mode."""
+
+
 def normalize_local_timestamp(value) -> pd.Timestamp:
     ts = pd.to_datetime(value)
     if getattr(ts, "tzinfo", None) is not None:

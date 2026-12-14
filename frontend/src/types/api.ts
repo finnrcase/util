@@ -180,6 +180,8 @@ export interface OptimizeResponse {
     interval_minutes: number;
     window_start: string | null;
     window_end: string | null;
+    coverage_end?: string | null;
+    deadline_exceeds_coverage?: boolean;
     carbon_signal_mix: string[];
     price_signal_mix: string[];
   };
@@ -209,8 +211,8 @@ export interface OptimizeResponse {
     optimizer_table?: TimeseriesRow[];
   };
   charts: {
-    price_timeseries: ChartPayload<{ timestamp: string; price_per_kwh: number }>;
-    carbon_timeseries: ChartPayload<{ timestamp: string; carbon_g_per_kwh: number }>;
+    price_timeseries: ChartPayload<{ timestamp: string; price_per_kwh: number; eligible_flag?: number; price_signal_source?: string }>;
+    carbon_timeseries: ChartPayload<{ timestamp: string; carbon_g_per_kwh: number; eligible_flag?: number; carbon_source?: string }>;
     run_schedule_timeseries: ChartPayload<TimeseriesRow>;
     baseline_vs_optimized_comparison: ChartPayload<{ metric: string; baseline: number; optimized: number; unit: string }>;
     raw_timeseries?: TimeseriesRow[];
